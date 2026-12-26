@@ -37,15 +37,16 @@ aside{padding:16px;border-right:1px solid #e3ebe6}
 <main>
 <section id="login" class="panel narrow">
 <h2>Iniciar sesión</h2>
-<p class="note">Escribe tu usuario y contraseña. Si todavía no tienes cuenta, pulsa «Crear sesión» y te asignaremos tu número +ES.</p>
+<p class="note">Crea tu cuenta con un nombre, correo electrónico y contraseña. Supabase utilizará el correo para iniciar sesión.</p>
 <label for="username">Usuario (tu nombre)</label><input id="username" maxlength="24" autocomplete="username" placeholder="Ej. SoyPerrito">
+<label for="email">Correo electrónico</label><input id="email" type="email" autocomplete="email" placeholder="tu-correo@ejemplo.com">
 <label for="password">Contraseña</label><input id="password" type="password" minlength="4" autocomplete="current-password" placeholder="Tu contraseña">
 <div class="rowbtn">
 <button id="signin">Iniciar sesión</button>
 <button id="create">Crear sesión</button>
 </div>
 <p id="loginMsg" class="note" aria-live="polite"></p>
-<p class="note">Demostración: la cuenta y el número se guardan solo en este navegador. No uses una contraseña que tengas en otras cuentas.</p>
+<p class="note">Necesitas acceso a tu correo para confirmar el registro si la confirmación está activada. No uses una contraseña de otras cuentas.</p>
 </section>
 <section id="home" class="hidden">
 <div class="panel">
@@ -93,78 +94,76 @@ window.dispatchEvent(new Event('supabase-ready'));
 
 <script>
 const $=id=>document.getElementById(id);
-const usersKey='pc_users_v1';
-let users=JSON.parse(localStorage.getItem(usersKey)||'{}');
+const client=window.supabaseClient;
+const storagePrefix='pc_profile_';
 let account=null,contacts=[],active=null;
-const saveUsers=()=>localStorage.setItem(usersKey,JSON.stringify(users));
-function newNumber(){
- let n;const used=Object.values(users).map(u=>u.number);
- do{n='';for(let i=0;i<9;i++)n+=Math.floor(Math.random()*10);n='+ES '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6)}while(used.includes(n));
- return n;
-}
+function newNumber(){let n='';for(let i=0;i<9;i++)n+=Math.floor(Math.random()*10);return '+ES '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6);}
 function detectPrefs(){
- const locale=navigator.language||'es-ES';
- let region='ES',lang=(locale.split('-')[0]||'es').toLowerCase();
+ const locale=navigator.language||'es-ES';let region='ES',lang=(locale.split('-')[0]||'es').toLowerCase();
  try{const parts=new Intl.Locale(locale);if(parts.region)region=parts.region;}catch(e){}
- const countries=['ES','MX','AR','CO','CL','PE','US','GB','FR','DE','IT','PT','BR','JP'];
- const languages=['es','en','fr','de','it','pt','ja'];
+ const countries=['ES','MX','AR','CO','CL','PE','US','GB','FR','DE','IT','PT','BR','JP'],languages=['es','en','fr','de','it','pt','ja'];
  return {country:countries.includes(region)?region:'ES',language:languages.includes(lang)?lang:'es'};
 }
-function enter(username){
- account=users[username];contacts=account.contacts||[];active=null;
- const detected=detectPrefs();
- account.country=account.country||detected.country;
- account.language=account.language||detected.language;
- $('country').value=account.country;
- $('language').value=account.language;
+function enterUser(user){
+ const meta=user.user_metadata||{},detected=detectPrefs(),key=storagePrefix+user.id;
+ let local={};try{local=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}
+ account={id:user.id,email:user.email,name:meta.username||local.name||user.email.split('@')[0],number:meta.perrito_number||local.number||newNumber(),country:meta.country||local.country||detected.country,language:meta.language||local.language||detected.language};
+ contacts=local.contacts||[];active=null;
+ if(!meta.perrito_number){client.auth.updateUser({data:{perrito_number:account.number,username:account.name,country:account.country,language:account.language}}).catch(()=>{});}
+ persist();
+ $('country').value=account.country;$('language').value=account.language;
  $('login').classList.add('hidden');$('home').classList.remove('hidden');
- $('profile').textContent=account.name;
+ $('profile').textContent=account.name+' · '+account.email;
  $('myNumber').textContent=account.number;renderContacts();
  $('chatTitle').textContent='Selecciona un contacto';
  $('messages').innerHTML='<p class="note">Abre un contacto para ver la conversación.</p>';
 }
-$('create').onclick=()=>{
- const name=$('username').value.trim(),pass=$('password').value;
+function persist(){if(account)localStorage.setItem(storagePrefix+account.id,JSON.stringify({name:account.name,number:account.number,country:account.country,language:account.language,contacts}));}
+$('create').onclick=async()=>{
+ const name=$('username').value.trim(),email=$('email').value.trim(),pass=$('password').value;
  if(name.length<2){$('loginMsg').textContent='El usuario debe tener al menos 2 caracteres.';return}
- if(pass.length<4){$('loginMsg').textContent='La contraseña debe tener al menos 4 caracteres.';return}
- if(users[name]){$('loginMsg').textContent='Ese usuario ya existe. Inicia sesión o elige otro.';return}
- users[name]={name,pass,number:newNumber(),contacts:[]};saveUsers();
- $('loginMsg').textContent='¡Cuenta creada! Tu número ya está guardado.';
- enter(name);
+ if(!email){$('loginMsg').textContent='Escribe tu correo electrónico.';return}
+ if(pass.length<8){$('loginMsg').textContent='Usa una contraseña de al menos 8 caracteres.';return}
+ $('create').disabled=true;$('loginMsg').textContent='Creando tu cuenta...';
+ const prefs=detectPrefs(),number=newNumber();
+ const {data,error}=await client.auth.signUp({email,password:pass,options:{data:{username:name,perrito_number:number,country:prefs.country,language:prefs.language}}});
+ $('create').disabled=false;
+ if(error){$('loginMsg').textContent='No se pudo crear la cuenta: '+error.message;return}
+ if(data.session&&data.user){enterUser(data.user);$('loginMsg').textContent='';}
+ else $('loginMsg').textContent='¡Registro enviado! Revisa tu correo y confirma la cuenta. Después inicia sesión aquí.';
 };
-$('signin').onclick=()=>{
- const name=$('username').value.trim(),pass=$('password').value;
- if(!users[name]||users[name].pass!==pass){$('loginMsg').textContent='Usuario o contraseña incorrectos.';return}
- enter(name);
+$('signin').onclick=async()=>{
+ const email=$('email').value.trim(),pass=$('password').value;
+ if(!email||!pass){$('loginMsg').textContent='Escribe tu correo y contraseña.';return}
+ $('signin').disabled=true;$('loginMsg').textContent='Iniciando sesión...';
+ const {data,error}=await client.auth.signInWithPassword({email,password:pass});
+ $('signin').disabled=false;
+ if(error){$('loginMsg').textContent='No se pudo iniciar sesión: '+error.message;return}
+ enterUser(data.user);$('loginMsg').textContent='';
 };
-$('logout').onclick=()=>{account=null;active=null;$('home').classList.add('hidden');$('login').classList.remove('hidden');$('password').value='';$('loginMsg').textContent='Sesión cerrada.'};
-function persist(){account.contacts=contacts;users[account.name]=account;saveUsers()}
+$('logout').onclick=async()=>{
+ await client.auth.signOut();account=null;active=null;$('home').classList.add('hidden');$('login').classList.remove('hidden');$('password').value='';$('loginMsg').textContent='Sesión cerrada.';
+};
+$('savePrefs').onclick=async()=>{
+ account.country=$('country').value;account.language=$('language').value;
+ const {error}=await client.auth.updateUser({data:{country:account.country,language:account.language}});
+ persist();$('prefMsg').textContent=error?'No se pudieron sincronizar las preferencias: '+error.message:'Preferencias guardadas. 🌍';
+};
 function renderContacts(){
  $('contacts').innerHTML='';
- contacts.forEach((c,i)=>{
-  const b=document.createElement('button');b.className='secondary contact';
-  b.textContent=c.name+' · '+c.number;b.onclick=()=>openChat(i);$('contacts').appendChild(b);
- });
+ contacts.forEach((ct,i)=>{const b=document.createElement('button');b.className='secondary contact';b.textContent=ct.name+' · '+ct.number;b.onclick=()=>openChat(i);$('contacts').appendChild(b);});
 }
-$('savePrefs').onclick=()=>{
- account.country=$('country').value;
- account.language=$('language').value;
- persist();
- $('prefMsg').textContent='Preferencias guardadas. 🌍';
-};
 $('add').onclick=()=>{
  const name=$('friendName').value.trim(),number=$('friendNumber').value.trim();
  if(!name||!/^\\+ES\\s\\d{3}\\s\\d{3}\\s\\d{3}$/.test(number)){alert('Escribe un nombre y un número con formato +ES 123 456 789.');return}
  if(number===account.number){alert('Ese es tu propio número.');return}
- if(contacts.some(c=>c.number===number)){alert('Ese contacto ya está añadido.');return}
- contacts.push({name,number,messages:[]});persist();renderContacts();
- $('friendName').value='';$('friendNumber').value='';
+ if(contacts.some(ct=>ct.number===number)){alert('Ese contacto ya está añadido.');return}
+ contacts.push({name,number,messages:[]});persist();renderContacts();$('friendName').value='';$('friendNumber').value='';
 };
 function openChat(i){
- active=i;const c=contacts[i];$('chatTitle').textContent=c.name+' · '+c.number;
- $('messages').innerHTML='';
- if(!c.messages.length){const p=document.createElement('p');p.className='note';p.textContent='Todavía no hay mensajes en esta conversación.';$('messages').appendChild(p)}
- c.messages.forEach(m=>{const d=document.createElement('div');d.className='bubble'+(m.me?' me':'');d.textContent=m.text;$('messages').appendChild(d)});
+ active=i;const ct=contacts[i];$('chatTitle').textContent=ct.name+' · '+ct.number;$('messages').innerHTML='';
+ if(!ct.messages?.length){const p=document.createElement('p');p.className='note';p.textContent='Todavía no hay mensajes en esta conversación.';$('messages').appendChild(p);}
+ (ct.messages||[]).forEach(m=>{const d=document.createElement('div');d.className='bubble'+(m.me?' me':'');d.textContent=m.text;$('messages').appendChild(d);});
  $('messages').scrollTop=$('messages').scrollHeight;
 }
 $('sendForm').onsubmit=e=>{
@@ -173,8 +172,11 @@ $('sendForm').onsubmit=e=>{
  contacts[active].messages.push({text,me:true});persist();$('message').value='';openChat(active);
 };
 $('copy').onclick=()=>{
- if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(account.number).then(()=>alert('Número copiado.')).catch(()=>alert(account.number));
- else alert(account.number);
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(account.number).then(()=>alert('Número copiado.')).catch(()=>alert(account.number));else alert(account.number);
 };
+(async()=>{
+ const {data}=await client.auth.getSession();
+ if(data.session?.user)enterUser(data.session.user);
+})();
 </script>
 </body></html>
