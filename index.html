@@ -148,7 +148,7 @@ function renderContacts(){
 }
 $('add').onclick=()=>{
  const name=$('friendName').value.trim(),number=$('friendNumber').value.trim();
- if(!name||!/^\\+ES\\s\\d{3}\\s\\d{3}\\s\\d{3}$/.test(number)){alert('Escribe un nombre y un número con formato +ES 123 456 789.');return}
+ if(!name||!/^\+ES\s\d{3}\s\d{3}\s\d{3}$/.test(number)){alert('Escribe un nombre y un número con formato +ES 123 456 789.');return}
  if(number===account.number){alert('Ese es tu propio número.');return}
  if(contacts.some(ct=>ct.number===number)){alert('Ese contacto ya está añadido.');return}
  contacts.push({name,number,messages:[]});persist();renderContacts();$('friendName').value='';$('friendNumber').value='';
