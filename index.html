@@ -92,8 +92,21 @@ function newNumber(){
  do{n='';for(let i=0;i<9;i++)n+=Math.floor(Math.random()*10);n='+ES '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6)}while(used.includes(n));
  return n;
 }
+function detectPrefs(){
+ const locale=navigator.language||'es-ES';
+ let region='ES',lang=(locale.split('-')[0]||'es').toLowerCase();
+ try{const parts=new Intl.Locale(locale);if(parts.region)region=parts.region;}catch(e){}
+ const countries=['ES','MX','AR','CO','CL','PE','US','GB','FR','DE','IT','PT','BR','JP'];
+ const languages=['es','en','fr','de','it','pt','ja'];
+ return {country:countries.includes(region)?region:'ES',language:languages.includes(lang)?lang:'es'};
+}
 function enter(username){
  account=users[username];contacts=account.contacts||[];active=null;
+ const detected=detectPrefs();
+ account.country=account.country||detected.country;
+ account.language=account.language||detected.language;
+ $('country').value=account.country;
+ $('language').value=account.language;
  $('login').classList.add('hidden');$('home').classList.remove('hidden');
  $('profile').textContent=account.name;
  $('myNumber').textContent=account.number;renderContacts();
@@ -123,6 +136,12 @@ function renderContacts(){
   b.textContent=c.name+' · '+c.number;b.onclick=()=>openChat(i);$('contacts').appendChild(b);
  });
 }
+$('savePrefs').onclick=()=>{
+ account.country=$('country').value;
+ account.language=$('language').value;
+ persist();
+ $('prefMsg').textContent='Preferencias guardadas. 🌍';
+};
 $('add').onclick=()=>{
  const name=$('friendName').value.trim(),number=$('friendNumber').value.trim();
  if(!name||!/^\\+ES\\s\\d{3}\\s\\d{3}\\s\\d{3}$/.test(number)){alert('Escribe un nombre y un número con formato +ES 123 456 789.');return}
