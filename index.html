@@ -69,7 +69,7 @@ aside{padding:16px;border-right:1px solid #e3ebe6}
 </div>
 <div class="layout">
 <aside><h2>Contactos</h2>
-<label for="friendName">Nombre del contacto</label><input id="friendName" placeholder="Nombre">
+
 <label for="friendNumber">Número +ES</label><input id="friendNumber" placeholder="+ES 123 456 789">
 <button id="add">Añadir contacto</button><h3>Solicitudes</h3><div id="requests"></div><div id="contacts"></div>
 </aside>
@@ -179,7 +179,7 @@ $('add').onclick=async()=>{
  const {error}=await client.from('contacts').insert({user_id:account.id,contact_id:p.id,status:'pending'});
  $('add').disabled=false;
  if(error){alert('No se pudo enviar la solicitud: '+error.message);return}
- $('friendNumber').value='';$('friendName').value='';
+ $('friendNumber').value='';
  alert('Solicitud enviada a '+p.username+'. Cuando la acepte podréis chatear.');
  await loadContacts();
 };
