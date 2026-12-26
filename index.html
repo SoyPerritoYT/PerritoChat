@@ -105,7 +105,7 @@ async function enterUser(user){
  }
  let local={};try{local=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}
  account={id:user.id,email:user.email,name:profile.username,number:profile.phone,country:profile.country||detected.country,language:profile.language||detected.language};
- contacts=local.contacts||[];active=null;
+ contacts=[];active=null;
  persist();
  $('country').value=account.country;$('language').value=account.language;
  $('login').classList.add('hidden');$('home').classList.remove('hidden');
@@ -169,7 +169,7 @@ function renderContacts(rows=[]){
 }
 $('add').onclick=async()=>{
  const number=$('friendNumber').value.trim();
- if(!/^\\+ES\\s\\d{3}\\s\\d{3}\\s\\d{3}$/.test(number)){alert('Escribe un número válido: +ES 123 456 789.');return}
+ if(!/^\+ES\s\d{3}\s\d{3}\s\d{3}$/.test(number)){alert('Escribe un número válido: +ES 123 456 789.');return}
  if(number===account.number){alert('Ese es tu propio número.');return}
  $('add').disabled=true;
  const {data:p,error:lookupError}=await client.from('profiles').select('id,username,phone').eq('phone',number).maybeSingle();
