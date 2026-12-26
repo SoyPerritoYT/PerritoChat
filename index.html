@@ -84,17 +84,10 @@ aside{padding:16px;border-right:1px solid #e3ebe6}
 </main>
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-
 const SUPABASE_URL = 'https://umqmojthzohzequdquhp.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_ljaAX2LOHUgWCEHVEc3bvQ_Uu5Ttlao';
-
-window.supabaseClient = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
-window.dispatchEvent(new Event('supabase-ready'));
-</script>
-
-<script>
+const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const $=id=>document.getElementById(id);
-const client=window.supabaseClient;
 const storagePrefix='pc_profile_';
 let account=null,contacts=[],active=null;
 function newNumber(){let n='';for(let i=0;i<9;i++)n+=Math.floor(Math.random()*10);return '+ES '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6);}
