@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PerritoChat</title>
+<style>
+:root{--g:#087e55;--p:#e9f5ef;--bg:#f4f7f5;--ink:#17231d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Arial,sans-serif;color:var(--ink)}
+header{background:var(--g);color:white;padding:18px 22px;display:flex;justify-content:space-between;align-items:center}
+h1{font-size:23px;margin:0}header small{opacity:.85}
+main{max-width:950px;margin:22px auto;padding:0 12px}
+.panel{background:white;border:1px solid #dce8e1;border-radius:16px;padding:22px;margin-bottom:18px}
+.narrow{max-width:440px;margin:35px auto}
+label{display:block;font-size:14px;margin:14px 0 6px}
+input,select,button{width:100%;padding:13px;border:1px solid #ccd9d1;border-radius:10px;font-size:16px}
+button{background:var(--g);color:white;border:0;font-weight:bold;cursor:pointer;margin-top:12px}
+.secondary{background:var(--p);color:var(--g)}
+.note{font-size:13px;color:#607168;line-height:1.5}
+.number{background:var(--p);padding:16px;border-radius:12px;font-size:23px;font-weight:bold;color:var(--g);text-align:center;letter-spacing:1px}
+.layout{display:grid;grid-template-columns:280px 1fr;min-height:480px;background:white;border:1px solid #dce8e1;border-radius:16px;overflow:hidden}
+aside{padding:16px;border-right:1px solid #e3ebe6}
+.contact{display:block;text-align:left;margin:10px 0;padding:12px}
+.chat{display:flex;flex-direction:column;min-height:480px}
+.chathead{padding:16px;border-bottom:1px solid #e5eee8;font-weight:bold}
+.messages{flex:1;padding:18px;background:#fbfdfb;overflow:auto;min-height:300px}
+.bubble{padding:11px 14px;border-radius:14px;background:#e8f3ed;max-width:80%;margin:8px 0;overflow-wrap:anywhere}
+.me{background:#d6f5e5;margin-left:auto}
+.composer{display:flex;gap:8px;padding:12px;border-top:1px solid #e5eee8}
+.composer input{flex:1;min-width:0}.composer button{width:88px;margin:0}
+.hidden{display:none}.rowbtn{display:flex;gap:8px}.rowbtn button{flex:1}
+@media(max-width:650px){main{margin:12px auto}.layout{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid #e3ebe6}.chat{min-height:420px}}
+</style>
+</head>
+<body>
+<header><div><h1>🐾 PerritoChat</h1><small>Tu comunidad, tus mensajes</small></div><b>🇪🇸 +ES</b></header>
+<main>
+<section id="login" class="panel narrow">
+<h2>Iniciar sesión</h2>
+<p class="note">Escribe tu usuario y contraseña. Si todavía no tienes cuenta, pulsa «Crear sesión» y te asignaremos tu número +ES.</p>
+<label for="username">Usuario (tu nombre)</label><input id="username" maxlength="24" autocomplete="username" placeholder="Ej. SoyPerrito">
+<label for="password">Contraseña</label><input id="password" type="password" minlength="4" autocomplete="current-password" placeholder="Tu contraseña">
+<div class="rowbtn">
+<button id="signin">Iniciar sesión</button>
+<button id="create">Crear sesión</button>
+</div>
+<p id="loginMsg" class="note" aria-live="polite"></p>
+<p class="note">Demostración: la cuenta y el número se guardan solo en este navegador. No uses una contraseña que tengas en otras cuentas.</p>
+</section>
+<section id="home" class="hidden">
+<div class="panel">
+<div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h2>Tu perfil</h2><button id="logout" class="secondary" style="width:auto;margin:0">Cerrar sesión</button></div>
+<p id="profile"></p><div class="number" id="myNumber"></div>
+<button class="secondary" id="copy">Copiar mi número</button>
+<p class="note">Tu número +ES es un identificador interno de PerritoChat, no un número telefónico real. Se conserva al volver a iniciar sesión en este mismo navegador.</p>
+</div>
+<div class="layout">
+<aside><h2>Contactos</h2>
+<label for="friendName">Nombre del contacto</label><input id="friendName" placeholder="Nombre">
+<label for="friendNumber">Número +ES</label><input id="friendNumber" placeholder="+ES 123 456 789">
+<button id="add">Añadir contacto</button><div id="contacts"></div>
+</aside>
+<section class="chat">
+<div class="chathead" id="chatTitle">Selecciona un contacto</div>
+<div class="messages" id="messages"><p class="note">Abre un contacto para ver la conversación.</p></div>
+<form class="composer" id="sendForm"><input id="message" placeholder="Escribe un mensaje..." autocomplete="off"><button>Enviar</button></form>
+</section>
+</div>
+<p class="note">Los mensajes de esta primera versión son una maqueta local: para chatear de verdad con otros móviles habrá que conectar un servidor seguro.</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const usersKey='pc_users_v1';
+let users=JSON.parse(localStorage.getItem(usersKey)||'{}');
+let account=null,contacts=[],active=null;
+const saveUsers=()=>localStorage.setItem(usersKey,JSON.stringify(users));
+function newNumber(){
+ let n;const used=Object.values(users).map(u=>u.number);
+ do{n='';for(let i=0;i<9;i++)n+=Math.floor(Math.random()*10);n='+ES '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6)}while(used.includes(n));
+ return n;
+}
+function enter(username){
+ account=users[username];contacts=account.contacts||[];active=null;
+ $('login').classList.add('hidden');$('home').classList.remove('hidden');
+ $('profile').textContent=account.name;
+ $('myNumber').textContent=account.number;renderContacts();
+ $('chatTitle').textContent='Selecciona un contacto';
+ $('messages').innerHTML='<p class="note">Abre un contacto para ver la conversación.</p>';
+}
+$('create').onclick=()=>{
+ const name=$('username').value.trim(),pass=$('password').value;
+ if(name.length<2){$('loginMsg').textContent='El usuario debe tener al menos 2 caracteres.';return}
+ if(pass.length<4){$('loginMsg').textContent='La contraseña debe tener al menos 4 caracteres.';return}
+ if(users[name]){$('loginMsg').textContent='Ese usuario ya existe. Inicia sesión o elige otro.';return}
+ users[name]={name,pass,number:newNumber(),contacts:[]};saveUsers();
+ $('loginMsg').textContent='¡Cuenta creada! Tu número ya está guardado.';
+ enter(name);
+};
+$('signin').onclick=()=>{
+ const name=$('username').value.trim(),pass=$('password').value;
+ if(!users[name]||users[name].pass!==pass){$('loginMsg').textContent='Usuario o contraseña incorrectos.';return}
+ enter(name);
+};
+$('logout').onclick=()=>{account=null;active=null;$('home').classList.add('hidden');$('login').classList.remove('hidden');$('password').value='';$('loginMsg').textContent='Sesión cerrada.'};
+function persist(){account.contacts=contacts;users[account.name]=account;saveUsers()}
+function renderContacts(){
+ $('contacts').innerHTML='';
+ contacts.forEach((c,i)=>{
+  const b=document.createElement('button');b.className='secondary contact';
+  b.textContent=c.name+' · '+c.number;b.onclick=()=>openChat(i);$('contacts').appendChild(b);
+ });
+}
+$('add').onclick=()=>{
+ const name=$('friendName').value.trim(),number=$('friendNumber').value.trim();
+ if(!name||!/^\\+ES\\s\\d{3}\\s\\d{3}\\s\\d{3}$/.test(number)){alert('Escribe un nombre y un número con formato +ES 123 456 789.');return}
+ if(number===account.number){alert('Ese es tu propio número.');return}
+ if(contacts.some(c=>c.number===number)){alert('Ese contacto ya está añadido.');return}
+ contacts.push({name,number,messages:[]});persist();renderContacts();
+ $('friendName').value='';$('friendNumber').value='';
+};
+function openChat(i){
+ active=i;const c=contacts[i];$('chatTitle').textContent=c.name+' · '+c.number;
+ $('messages').innerHTML='';
+ if(!c.messages.length){const p=document.createElement('p');p.className='note';p.textContent='Todavía no hay mensajes en esta conversación.';$('messages').appendChild(p)}
+ c.messages.forEach(m=>{const d=document.createElement('div');d.className='bubble'+(m.me?' me':'');d.textContent=m.text;$('messages').appendChild(d)});
+ $('messages').scrollTop=$('messages').scrollHeight;
+}
+$('sendForm').onsubmit=e=>{
+ e.preventDefault();const text=$('message').value.trim();if(!text)return;
+ if(active===null){alert('Primero selecciona un contacto.');return}
+ contacts[active].messages.push({text,me:true});persist();$('message').value='';openChat(active);
+};
+$('copy').onclick=()=>{
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(account.number).then(()=>alert('Número copiado.')).catch(()=>alert(account.number));
+ else alert(account.number);
+};
+</script>
+</body></html>
