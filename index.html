@@ -81,6 +81,16 @@ aside{padding:16px;border-right:1px solid #e3ebe6}
 <p class="note">Los mensajes de esta primera versión son una maqueta local: para chatear de verdad con otros móviles habrá que conectar un servidor seguro.</p>
 </section>
 </main>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const SUPABASE_URL = 'https://umqmojthzohzequdquhp.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_ljaAX2LOHUgWCEHVEc3bvQ_Uu5Ttlao';
+
+window.supabaseClient = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+window.dispatchEvent(new Event('supabase-ready'));
+</script>
+
 <script>
 const $=id=>document.getElementById(id);
 const usersKey='pc_users_v1';
