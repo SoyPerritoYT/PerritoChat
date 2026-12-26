@@ -50,7 +50,19 @@ aside{padding:16px;border-right:1px solid #e3ebe6}
 <section id="home" class="hidden">
 <div class="panel">
 <div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h2>Tu perfil</h2><button id="logout" class="secondary" style="width:auto;margin:0">Cerrar sesión</button></div>
-<p id="profile"></p><div class="number" id="myNumber"></div>
+<p id="profile"></p>
+<div class="panel" style="background:#f8fcf9;margin:12px 0;padding:16px">
+<h3>🌍 País e idioma</h3>
+<label for="country">Tu país</label><select id="country">
+<option value="ES">🇪🇸 España</option><option value="MX">🇲🇽 México</option><option value="AR">🇦🇷 Argentina</option><option value="CO">🇨🇴 Colombia</option><option value="CL">🇨🇱 Chile</option><option value="PE">🇵🇪 Perú</option><option value="US">🇺🇸 Estados Unidos</option><option value="GB">🇬🇧 Reino Unido</option><option value="FR">🇫🇷 Francia</option><option value="DE">🇩🇪 Alemania</option><option value="IT">🇮🇹 Italia</option><option value="PT">🇵🇹 Portugal</option><option value="BR">🇧🇷 Brasil</option><option value="JP">🇯🇵 Japón</option>
+</select>
+<label for="language">Tu idioma</label><select id="language">
+<option value="es">Español</option><option value="en">English</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="pt">Português</option><option value="ja">日本語</option>
+</select>
+<button class="secondary" id="savePrefs">Guardar preferencias</button>
+<p class="note" id="prefMsg">Detectamos una configuración inicial usando el idioma y la región del navegador. Puedes cambiarla.</p>
+</div>
+<div class="number" id="myNumber"></div>
 <button class="secondary" id="copy">Copiar mi número</button>
 <p class="note">Tu número +ES es un identificador interno de PerritoChat, no un número telefónico real. Se conserva al volver a iniciar sesión en este mismo navegador.</p>
 </div>
