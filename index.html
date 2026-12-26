@@ -71,7 +71,7 @@ aside{padding:16px;border-right:1px solid #e3ebe6}
 <aside><h2>Contactos</h2>
 <label for="friendName">Nombre del contacto</label><input id="friendName" placeholder="Nombre">
 <label for="friendNumber">Número +ES</label><input id="friendNumber" placeholder="+ES 123 456 789">
-<button id="add">Añadir contacto</button><div id="contacts"></div>
+<button id="add">Añadir contacto</button><h3>Solicitudes</h3><div id="requests"></div><div id="contacts"></div>
 </aside>
 <section class="chat">
 <div class="chathead" id="chatTitle">Selecciona un contacto</div>
@@ -79,7 +79,7 @@ aside{padding:16px;border-right:1px solid #e3ebe6}
 <form class="composer" id="sendForm"><input id="message" placeholder="Escribe un mensaje..." autocomplete="off"><button>Enviar</button></form>
 </section>
 </div>
-<p class="note">Los mensajes de esta primera versión son una maqueta local: para chatear de verdad con otros móviles habrá que conectar un servidor seguro.</p>
+<p class="note">Los mensajes se guardan en PerritoChat y se actualizan en tiempo real cuando ambos usuarios están conectados.</p>
 </section>
 </main>
 <script type="module">
@@ -110,7 +110,7 @@ async function enterUser(user){
  $('country').value=account.country;$('language').value=account.language;
  $('login').classList.add('hidden');$('home').classList.remove('hidden');
  $('profile').textContent=account.name+' · '+account.email;
- $('myNumber').textContent=account.number;renderContacts();
+ $('myNumber').textContent=account.number;await loadContacts();watchMessages();
  $('chatTitle').textContent='Selecciona un contacto';
  $('messages').innerHTML='<p class="note">Abre un contacto para ver la conversación.</p>';
 }
@@ -146,28 +146,74 @@ $('savePrefs').onclick=async()=>{
  if(!error)persist();
  $('prefMsg').textContent=error?'No se pudieron guardar las preferencias: '+error.message:'Preferencias guardadas. 🌍';
 };
-function renderContacts(){
- $('contacts').innerHTML='';
- contacts.forEach((ct,i)=>{const b=document.createElement('button');b.className='secondary contact';b.textContent=ct.name+' · '+ct.number;b.onclick=()=>openChat(i);$('contacts').appendChild(b);});
+async function loadContacts(){
+ const {data:rows,error}=await client.from('contacts').select('id,user_id,contact_id,status,created_at').or('user_id.eq.'+account.id+',contact_id.eq.'+account.id);
+ if(error){$('contacts').textContent='No se pudieron cargar los contactos: '+error.message;return}
+ const ids=[...new Set((rows||[]).flatMap(r=>[r.user_id,r.contact_id]).filter(id=>id!==account.id))];
+ let profiles=[];
+ if(ids.length){const res=await client.from('profiles').select('id,username,phone').in('id',ids);if(res.error){$('contacts').textContent='Error al cargar perfiles: '+res.error.message;return}profiles=res.data||[]}
+ const byId=Object.fromEntries(profiles.map(p=>[p.id,p]));
+ contacts=(rows||[]).filter(r=>r.status==='accepted').map(r=>{const id=r.user_id===account.id?r.contact_id:r.user_id;return {...r,person:byId[id]||{id,username:'Usuario',phone:'Número no disponible'}}});
+ renderContacts(rows||[]);
 }
-$('add').onclick=()=>{
- const name=$('friendName').value.trim(),number=$('friendNumber').value.trim();
- if(!name||!/^\+ES\s\d{3}\s\d{3}\s\d{3}$/.test(number)){alert('Escribe un nombre y un número con formato +ES 123 456 789.');return}
+function renderContacts(rows=[]){
+ $('contacts').innerHTML='';
+ contacts.forEach(ct=>{const b=document.createElement('button');b.className='secondary contact';b.textContent=(ct.person.username||'Usuario')+' · '+ct.person.phone;b.onclick=()=>openChat(ct);$('contacts').appendChild(b);});
+ $('requests').innerHTML='';
+ (rows||[]).filter(r=>r.status==='pending'&&r.contact_id===account.id).forEach(async r=>{
+  const {data:p}=await client.from('profiles').select('id,username,phone').eq('id',r.user_id).maybeSingle();
+  const line=document.createElement('div');line.className='note';line.textContent=(p?.username||'Alguien')+' · '+(p?.phone||'');
+  const accept=document.createElement('button');accept.textContent='Aceptar contacto';accept.onclick=async()=>{accept.disabled=true;const {error}=await client.from('contacts').update({status:'accepted'}).eq('id',r.id).eq('contact_id',account.id);if(error){alert('No se pudo aceptar: '+error.message);accept.disabled=false;return}await loadContacts();};
+  line.appendChild(accept);$('requests').appendChild(line);
+ });
+}
+$('add').onclick=async()=>{
+ const number=$('friendNumber').value.trim();
+ if(!/^\\+ES\\s\\d{3}\\s\\d{3}\\s\\d{3}$/.test(number)){alert('Escribe un número válido: +ES 123 456 789.');return}
  if(number===account.number){alert('Ese es tu propio número.');return}
- if(contacts.some(ct=>ct.number===number)){alert('Ese contacto ya está añadido.');return}
- contacts.push({name,number,messages:[]});persist();renderContacts();$('friendName').value='';$('friendNumber').value='';
+ $('add').disabled=true;
+ const {data:p,error:lookupError}=await client.from('profiles').select('id,username,phone').eq('phone',number).maybeSingle();
+ if(lookupError||!p){alert(lookupError?'No se pudo buscar: '+lookupError.message:'No existe ninguna cuenta con ese número.');$('add').disabled=false;return}
+ const {data:existing}=await client.from('contacts').select('id,status').or('and(user_id.eq.'+account.id+',contact_id.eq.'+p.id+'),and(user_id.eq.'+p.id+',contact_id.eq.'+account.id+')').limit(1);
+ if(existing?.length){alert('Ya existe una solicitud o contacto con esa cuenta.');$('add').disabled=false;return}
+ const {error}=await client.from('contacts').insert({user_id:account.id,contact_id:p.id,status:'pending'});
+ $('add').disabled=false;
+ if(error){alert('No se pudo enviar la solicitud: '+error.message);return}
+ $('friendNumber').value='';$('friendName').value='';
+ alert('Solicitud enviada a '+p.username+'. Cuando la acepte podréis chatear.');
+ await loadContacts();
 };
-function openChat(i){
- active=i;const ct=contacts[i];$('chatTitle').textContent=ct.name+' · '+ct.number;$('messages').innerHTML='';
- if(!ct.messages?.length){const p=document.createElement('p');p.className='note';p.textContent='Todavía no hay mensajes en esta conversación.';$('messages').appendChild(p);}
- (ct.messages||[]).forEach(m=>{const d=document.createElement('div');d.className='bubble'+(m.me?' me':'');d.textContent=m.text;$('messages').appendChild(d);});
+async function openChat(ct){
+ active=ct;$('chatTitle').textContent=ct.person.username+' · '+ct.person.phone;
+ await loadMessages();
+}
+async function loadMessages(){
+ if(!active)return;
+ const other=active.person.id;
+ const filter='and(sender_id.eq.'+account.id+',receiver_id.eq.'+other+'),and(sender_id.eq.'+other+',receiver_id.eq.'+account.id+')';
+ const {data,error}=await client.from('messages').select('id,sender_id,receiver_id,content,created_at').or(filter).order('created_at',{ascending:true}).limit(200);
+ if(error){$('messages').textContent='No se pudieron cargar los mensajes: '+error.message;return}
+ $('messages').innerHTML='';
+ if(!data?.length){const p=document.createElement('p');p.className='note';p.textContent='Todavía no hay mensajes. ¡Escribe el primero!';$('messages').appendChild(p);return}
+ data.forEach(m=>{const d=document.createElement('div');d.className='bubble'+(m.sender_id===account.id?' me':'');d.textContent=m.content;$('messages').appendChild(d);});
  $('messages').scrollTop=$('messages').scrollHeight;
 }
-$('sendForm').onsubmit=e=>{
- e.preventDefault();const text=$('message').value.trim();if(!text)return;
- if(active===null){alert('Primero selecciona un contacto.');return}
- contacts[active].messages.push({text,me:true});persist();$('message').value='';openChat(active);
+$('sendForm').onsubmit=async e=>{
+ e.preventDefault();const content=$('message').value.trim();if(!content)return;
+ if(!active){alert('Primero selecciona un contacto aceptado.');return}
+ const send=$('sendForm').querySelector('button');send.disabled=true;
+ const {error}=await client.from('messages').insert({sender_id:account.id,receiver_id:active.person.id,content});
+ send.disabled=false;
+ if(error){alert('No se pudo enviar: '+error.message);return}
+ $('message').value='';await loadMessages();
 };
+let messageChannel=null;
+function watchMessages(){
+ if(messageChannel)client.removeChannel(messageChannel);
+ messageChannel=client.channel('perritochat-'+account.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'receiver_id=eq.'+account.id},async payload=>{
+  if(active&&(payload.new.sender_id===active.person.id||payload.new.receiver_id===active.person.id))await loadMessages();
+ }).subscribe();
+}
 $('copy').onclick=()=>{
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(account.number).then(()=>alert('Número copiado.')).catch(()=>alert(account.number));else alert(account.number);
 };
