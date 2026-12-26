@@ -65,7 +65,7 @@ aside{padding:16px;border-right:1px solid #e3ebe6}
 </div>
 <div class="number" id="myNumber"></div>
 <button class="secondary" id="copy">Copiar mi número</button>
-<p class="note">Tu número +ES es un identificador interno de PerritoChat, no un número telefónico real. Se conserva al volver a iniciar sesión en este mismo navegador.</p>
+<p class="note">Tu número +ES es un identificador interno de PerritoChat, no un número telefónico real. Se guarda en la base de datos y se conserva al iniciar sesión desde otros dispositivos.</p>
 </div>
 <div class="layout">
 <aside><h2>Contactos</h2>
@@ -90,19 +90,22 @@ const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const $=id=>document.getElementById(id);
 const storagePrefix='pc_profile_';
 let account=null,contacts=[],active=null;
-function newNumber(){let n='';for(let i=0;i<9;i++)n+=Math.floor(Math.random()*10);return '+ES '+n.slice(0,3)+' '+n.slice(3,6)+' '+n.slice(6);}
 function detectPrefs(){
  const locale=navigator.language||'es-ES';let region='ES',lang=(locale.split('-')[0]||'es').toLowerCase();
  try{const parts=new Intl.Locale(locale);if(parts.region)region=parts.region;}catch(e){}
  const countries=['ES','MX','AR','CO','CL','PE','US','GB','FR','DE','IT','PT','BR','JP'],languages=['es','en','fr','de','it','pt','ja'];
  return {country:countries.includes(region)?region:'ES',language:languages.includes(lang)?lang:'es'};
 }
-function enterUser(user){
- const meta=user.user_metadata||{},detected=detectPrefs(),key=storagePrefix+user.id;
+async function enterUser(user){
+ const detected=detectPrefs(),key=storagePrefix+user.id;
+ const {data:profile,error}=await client.from('profiles').select('username,phone,country,language').eq('id',user.id).single();
+ if(error||!profile){
+  $('loginMsg').textContent='Tu cuenta ha iniciado sesión, pero no se pudo cargar el perfil de PerritoChat. '+(error?.message||'');
+  return;
+ }
  let local={};try{local=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}
- account={id:user.id,email:user.email,name:meta.username||local.name||user.email.split('@')[0],number:meta.perrito_number||local.number||newNumber(),country:meta.country||local.country||detected.country,language:meta.language||local.language||detected.language};
+ account={id:user.id,email:user.email,name:profile.username,number:profile.phone,country:profile.country||detected.country,language:profile.language||detected.language};
  contacts=local.contacts||[];active=null;
- if(!meta.perrito_number){client.auth.updateUser({data:{perrito_number:account.number,username:account.name,country:account.country,language:account.language}}).catch(()=>{});}
  persist();
  $('country').value=account.country;$('language').value=account.language;
  $('login').classList.add('hidden');$('home').classList.remove('hidden');
@@ -118,11 +121,11 @@ $('create').onclick=async()=>{
  if(!email){$('loginMsg').textContent='Escribe tu correo electrónico.';return}
  if(pass.length<8){$('loginMsg').textContent='Usa una contraseña de al menos 8 caracteres.';return}
  $('create').disabled=true;$('loginMsg').textContent='Creando tu cuenta...';
- const prefs=detectPrefs(),number=newNumber();
- const {data,error}=await client.auth.signUp({email,password:pass,options:{data:{username:name,perrito_number:number,country:prefs.country,language:prefs.language}}});
+ const prefs=detectPrefs();
+ const {data,error}=await client.auth.signUp({email,password:pass,options:{data:{username:name,country:prefs.country,language:prefs.language}}});
  $('create').disabled=false;
  if(error){$('loginMsg').textContent='No se pudo crear la cuenta: '+error.message;return}
- if(data.session&&data.user){enterUser(data.user);$('loginMsg').textContent='';}
+ if(data.session&&data.user){await enterUser(data.user);}
  else $('loginMsg').textContent='¡Registro enviado! Revisa tu correo y confirma la cuenta. Después inicia sesión aquí.';
 };
 $('signin').onclick=async()=>{
@@ -132,15 +135,16 @@ $('signin').onclick=async()=>{
  const {data,error}=await client.auth.signInWithPassword({email,password:pass});
  $('signin').disabled=false;
  if(error){$('loginMsg').textContent='No se pudo iniciar sesión: '+error.message;return}
- enterUser(data.user);$('loginMsg').textContent='';
+ await enterUser(data.user);
 };
 $('logout').onclick=async()=>{
  await client.auth.signOut();account=null;active=null;$('home').classList.add('hidden');$('login').classList.remove('hidden');$('password').value='';$('loginMsg').textContent='Sesión cerrada.';
 };
 $('savePrefs').onclick=async()=>{
  account.country=$('country').value;account.language=$('language').value;
- const {error}=await client.auth.updateUser({data:{country:account.country,language:account.language}});
- persist();$('prefMsg').textContent=error?'No se pudieron sincronizar las preferencias: '+error.message:'Preferencias guardadas. 🌍';
+ const {error}=await client.from('profiles').update({country:account.country,language:account.language}).eq('id',account.id);
+ if(!error)persist();
+ $('prefMsg').textContent=error?'No se pudieron guardar las preferencias: '+error.message:'Preferencias guardadas. 🌍';
 };
 function renderContacts(){
  $('contacts').innerHTML='';
@@ -169,7 +173,7 @@ $('copy').onclick=()=>{
 };
 (async()=>{
  const {data}=await client.auth.getSession();
- if(data.session?.user)enterUser(data.session.user);
+ if(data.session?.user)await enterUser(data.session.user);
 })();
 </script>
 </body></html>
